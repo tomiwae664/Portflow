@@ -1,0 +1,6 @@
+{
+  "name": "PORTFLOW - Maritime Operating System",
+  "description": "Enterprise B2B digital operating system and intelligence platform for port operators, shipping carriers, and maritime logistics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
