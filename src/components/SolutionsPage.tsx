@@ -70,6 +70,34 @@ export const SolutionsPage: React.FC<SolutionsPageProps> = ({
   // Section 04 Interactive State (Analytics)
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState<'24h' | '7d' | '30d' | 'ytd'>('7d');
   const [analyticsMetric, setAnalyticsMetric] = useState<'throughput' | 'turnaround' | 'emissions' | 'demurrage'>('throughput');
+  const [exportPrepared, setExportPrepared] = useState<boolean>(false);
+
+  const handleExportExecutiveReport = () => {
+    const summaryContent = [
+      'PORTFLOW EXECUTIVE MARITIME INTELLIGENCE SUMMARY',
+      `Port Complex: ${selectedPort?.name || 'Port of Rotterdam'} (${selectedPort?.code || 'NLRTM'})`,
+      `Generated: ${new Date().toUTCString()}`,
+      '',
+      'KEY VERIFIED METRICS:',
+      '- Demurrage Elimination: $2.42M Saved',
+      '- Crane Move Productivity: +16.5% GMPH',
+      '- Fuel & Bunker Reductions: -18.2% Metric Tons',
+      '- Compliance: IMO FAL & MARPOL Compliant',
+    ].join('\n');
+
+    const blob = new Blob([summaryContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `portflow-executive-summary-${(selectedPort?.code || 'NLRTM').toLowerCase()}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setExportPrepared(true);
+    setTimeout(() => setExportPrepared(false), 3000);
+  };
 
   const sampleVessels = vessels.length > 0 ? vessels : [
     {
@@ -1650,10 +1678,14 @@ export const SolutionsPage: React.FC<SolutionsPageProps> = ({
                 </div>
 
                 <button
-                  onClick={() => alert('Executive Maritime Intelligence PDF summary prepared.')}
-                  className="px-3 py-1.5 rounded bg-[#0D202D] hover:bg-[#1677A8]/30 border border-[#1677A8]/40 text-[#38BDF8] text-xs font-bold transition-colors"
+                  onClick={handleExportExecutiveReport}
+                  className={`px-3 py-1.5 rounded border text-xs font-bold transition-colors cursor-pointer ${
+                    exportPrepared
+                      ? 'bg-[#54D68C]/20 border-[#54D68C]/60 text-[#54D68C]'
+                      : 'bg-[#0D202D] hover:bg-[#1677A8]/30 border-[#1677A8]/40 text-[#38BDF8]'
+                  }`}
                 >
-                  Download Report
+                  {exportPrepared ? 'Summary Exported ✓' : 'Download Report'}
                 </button>
               </div>
 

@@ -35,10 +35,11 @@ import {
   VolumeX,
   Menu
 } from 'lucide-react';
-import { ViewTab, PortFacility } from '../types';
-import { GLOBAL_PORTS } from '../data/mockMaritimeData';
+import { ViewTab, PortFacility, OperationalAlert, Vessel } from '../types';
+import { GLOBAL_PORTS, INITIAL_VESSELS } from '../data/mockMaritimeData';
 import { PortflowLogo } from './PortflowLogo';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { GlobalSearch } from './GlobalSearch';
 
 interface NavbarProps {
   currentTab: ViewTab;
@@ -47,7 +48,13 @@ interface NavbarProps {
   setSelectedPort: (port: PortFacility) => void;
   onOpenConsole: () => void;
   unreadAlertsCount: number;
+  alerts?: OperationalAlert[];
+  onAcknowledgeAlert?: (id: string) => void;
+  onMarkAllAlertsRead?: () => void;
   onRequestDemo?: () => void;
+  vessels?: Vessel[];
+  onSelectVessel?: (vessel: Vessel) => void;
+  onSelectContainer?: (containerId: string) => void;
 }
 
 interface NavGroup {
@@ -70,7 +77,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   setSelectedPort,
   onOpenConsole,
   unreadAlertsCount,
+  alerts,
+  onAcknowledgeAlert,
+  onMarkAllAlertsRead,
   onRequestDemo,
+  vessels,
+  onSelectVessel,
+  onSelectContainer,
 }) => {
   const [utcTime, setUtcTime] = useState<string>('');
   const [isPortDropdownOpen, setIsPortDropdownOpen] = useState(false);
@@ -81,6 +94,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Navigation Dropdown state (Desktop)
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const dropdownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const portDropdownRef = useRef<HTMLDivElement | null>(null);
+  const notificationRef = useRef<HTMLDivElement | null>(null);
 
   // Search Command Palette Modal state
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
@@ -126,16 +141,32 @@ export const Navbar: React.FC<NavbarProps> = ({
     },
   ]);
 
-  // Global Keyboard Shortcut for Command Palette (`Ctrl+K` / `⌘K`)
+  // Global Keyboard Shortcuts (`Ctrl+K` / `⌘K` and `Escape`) + click-outside dismissal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setIsSearchModalOpen(prev => !prev);
+      } else if (e.key === 'Escape') {
+        setIsPortDropdownOpen(false);
+        setIsNotificationOpen(false);
+        setActiveDropdown(null);
+      }
+    };
+    const handleClickOutside = (e: MouseEvent) => {
+      if (portDropdownRef.current && !portDropdownRef.current.contains(e.target as Node)) {
+        setIsPortDropdownOpen(false);
+      }
+      if (notificationRef.current && !notificationRef.current.contains(e.target as Node)) {
+        setIsNotificationOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
   // Update UTC clock every second
@@ -211,10 +242,33 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const markAllNotificationsAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
+    if (onMarkAllAlertsRead) {
+      onMarkAllAlertsRead();
+    } else {
+      setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
+    }
   };
 
-  const unreadCount = notifications.filter(n => n.unread).length;
+  const displayNotifications = alerts
+    ? alerts.slice(0, 6).map((a) => ({
+        id: a.id,
+        title: a.title,
+        desc: a.description,
+        time: a.timestamp,
+        severity:
+          a.severity === 'Critical' || a.severity === 'Warning'
+            ? 'warning'
+            : a.severity === 'Resolved'
+            ? 'success'
+            : 'info',
+        unread: !a.acknowledged,
+        tab: 'alerts' as ViewTab,
+      }))
+    : notifications;
+
+  const unreadCount = alerts
+    ? unreadAlertsCount
+    : notifications.filter(n => n.unread).length;
 
   const filteredPorts = GLOBAL_PORTS.filter(p => 
     p.name.toLowerCase().includes(portFilterQuery.toLowerCase()) ||
@@ -261,10 +315,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {/* Port Selector Dropdown */}
-            <div className="relative">
+            <div className="relative" ref={portDropdownRef}>
               <button
                 id="port-selector-btn"
                 onClick={() => setIsPortDropdownOpen(!isPortDropdownOpen)}
+                aria-expanded={isPortDropdownOpen}
+                aria-label="Select global maritime terminal"
                 className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#0D202D] hover:bg-[#1677A8]/20 border border-[#1677A8]/40 text-[#F4F6F3] text-[11px] transition-all cursor-pointer hover:border-[#38BDF8]"
                 title="Switch active port complex"
               >
@@ -427,23 +483,28 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Top Right Action & Interaction Buttons */}
             <div className="flex items-center gap-2 sm:gap-3">
               
-              {/* Universal Command Palette Trigger (`Ctrl+K`) */}
-              <button
-                onClick={() => setIsSearchModalOpen(true)}
-                className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D202D] hover:bg-[#1677A8]/30 border border-[#1677A8]/40 text-xs text-[#A8B3BA] hover:text-white transition-all cursor-pointer shadow-sm group"
-                title="Search maritime operations, vessels, berths, and tools (Ctrl+K)"
-              >
-                <Search className="w-3.5 h-3.5 text-[#38BDF8] group-hover:text-white" />
-                <span className="text-[11px]">Search...</span>
-                <kbd className="inline-flex items-center px-1.5 py-0.2 rounded bg-[#050E16] border border-[#1677A8]/30 text-[9px] font-mono text-[#A8B3BA]">
-                  ⌘K
-                </kbd>
-              </button>
+              {/* Inline Global Search with Autocomplete Dropdown (Vessels, Ports, Containers) */}
+              <GlobalSearch
+                vessels={vessels && vessels.length > 0 ? vessels : INITIAL_VESSELS}
+                selectedPort={selectedPort}
+                onSelectVessel={(vessel) => {
+                  if (onSelectVessel) onSelectVessel(vessel);
+                  else setCurrentTab('vessels');
+                }}
+                onSelectPort={(port) => setSelectedPort(port)}
+                onSelectContainer={(containerId) => {
+                  if (onSelectContainer) onSelectContainer(containerId);
+                  else setCurrentTab('cargo');
+                }}
+                className="hidden md:block w-52 lg:w-64"
+              />
 
               {/* Real-time Notification Bell Dropdown */}
-              <div className="relative">
+              <div className="relative" ref={notificationRef}>
                 <button
                   onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+                  aria-expanded={isNotificationOpen}
+                  aria-label="Maritime Notifications and Alerts"
                   className="relative p-2 rounded-lg bg-[#0D202D] hover:bg-[#1677A8]/30 border border-[#1677A8]/40 text-[#A8B3BA] hover:text-white transition-all cursor-pointer"
                   title="Maritime Notifications & Alerts"
                 >
@@ -478,10 +539,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
 
                     <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                      {notifications.map((n) => (
+                      {displayNotifications.map((n) => (
                         <button
                           key={n.id}
                           onClick={() => {
+                            if (n.unread && onAcknowledgeAlert) {
+                              onAcknowledgeAlert(n.id);
+                            }
                             setCurrentTab(n.tab);
                             setIsNotificationOpen(false);
                           }}
@@ -645,10 +709,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#1677A8]/20">
               <button
                 onClick={() => {
-                  setCurrentTab('demo');
+                  if (onRequestDemo) onRequestDemo();
+                  else setCurrentTab('demo');
                   setMobileMenuOpen(false);
                 }}
-                className="py-2.5 rounded-xl bg-[#54D68C] text-black font-bold text-xs text-center"
+                className="py-2.5 rounded-xl bg-[#54D68C] text-black font-bold text-xs text-center cursor-pointer"
               >
                 Request Demo
               </button>
@@ -675,6 +740,16 @@ export const Navbar: React.FC<NavbarProps> = ({
         setCurrentTab={setCurrentTab}
         onOpenConsole={onOpenConsole}
         selectedPort={selectedPort}
+        vessels={vessels && vessels.length > 0 ? vessels : INITIAL_VESSELS}
+        onSelectVessel={(vessel) => {
+          if (onSelectVessel) onSelectVessel(vessel);
+          else setCurrentTab('vessels');
+        }}
+        onSelectPort={(port) => setSelectedPort(port)}
+        onSelectContainer={(containerId) => {
+          if (onSelectContainer) onSelectContainer(containerId);
+          else setCurrentTab('cargo');
+        }}
       />
     </>
   );

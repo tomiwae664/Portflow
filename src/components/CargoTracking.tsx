@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Boxes,
   Search,
@@ -39,14 +39,24 @@ import { CARGO_CONTAINERS } from '../data/mockMaritimeData';
 
 interface CargoTrackingProps {
   onSelectVesselNavigate?: (vesselId: string) => void;
+  initialContainerId?: string;
 }
 
-export const CargoTracking: React.FC<CargoTrackingProps> = ({ onSelectVesselNavigate }) => {
+export const CargoTracking: React.FC<CargoTrackingProps> = ({
+  onSelectVesselNavigate,
+  initialContainerId,
+}) => {
   // ─────────────────────────────────────────────────────────────
   // STATE MANAGEMENT
   // ─────────────────────────────────────────────────────────────
   const [containersList, setContainersList] = useState<CargoContainer[]>(CARGO_CONTAINERS);
-  const [selectedContainerId, setSelectedContainerId] = useState<string>('PFL-48291');
+  const [selectedContainerId, setSelectedContainerId] = useState<string>(initialContainerId || 'PFL-48291');
+
+  useEffect(() => {
+    if (initialContainerId) {
+      setSelectedContainerId(initialContainerId);
+    }
+  }, [initialContainerId]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [typeFilter, setTypeFilter] = useState<string>('All');

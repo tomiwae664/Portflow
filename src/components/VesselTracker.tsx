@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Ship,
   Navigation,
@@ -37,9 +37,117 @@ import {
   Sparkles,
   ShieldCheck,
   Flame,
-  ArrowUpRight
+  ArrowUpRight,
+  TrendingUp,
+  Target,
+  Calendar,
+  BarChart3,
+  Zap
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  AreaChart,
+  Area,
+  Bar,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+  Legend
+} from 'recharts';
 import { Vessel, VesselStatus } from '../types';
+
+interface VesselTelemetryDay {
+  dayIndex: number;
+  dateLabel: string;
+  fullDate: string;
+  speedKnots: number;
+  targetSpeedKnots: number;
+  fuelMtPerDay: number;
+  ecoBaselineMt: number;
+  etaAccuracyPercent: number;
+  etaVarianceMins: number;
+  seaState: string;
+  isLivePoint?: boolean;
+}
+
+interface TelemetryTooltipProps {
+  active?: boolean;
+  payload?: Array<{
+    name?: string;
+    value?: number | string;
+    color?: string;
+    dataKey?: string;
+    payload?: VesselTelemetryDay;
+  }>;
+  label?: string;
+}
+
+const TelemetryCustomTooltip: React.FC<TelemetryTooltipProps> = ({ active, payload }) => {
+  if (!active || !payload || payload.length === 0) return null;
+  const point = payload[0]?.payload;
+  if (!point) return null;
+
+  const fuelDelta = Number((point.fuelMtPerDay - point.ecoBaselineMt).toFixed(1));
+  const varianceSign = point.etaVarianceMins > 0 ? '+' : '';
+
+  return (
+    <div className="rounded-xl bg-[#050E16]/95 border border-[#1677A8]/60 shadow-2xl px-3.5 py-2.5 text-xs font-mono backdrop-blur-md min-w-[220px]">
+      <div className="flex items-center justify-between gap-3 border-b border-[#1677A8]/30 pb-1.5 mb-2">
+        <span className="font-bold text-white">{point.fullDate}</span>
+        {point.isLivePoint ? (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#54D68C]/20 text-[#54D68C] text-[9px] font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#54D68C] animate-pulse" />
+            LIVE
+          </span>
+        ) : (
+          <span className="text-[10px] text-[#A8B3BA]">{point.seaState}</span>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#A8B3BA] flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#38BDF8]" />
+            Speed (SOG):
+          </span>
+          <span className="font-bold text-[#38BDF8]">
+            {point.speedKnots.toFixed(1)} kts{' '}
+            <span className="text-[10px] text-[#A8B3BA] font-normal">
+              (tgt {point.targetSpeedKnots.toFixed(1)})
+            </span>
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#A8B3BA] flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
+            Fuel Burn:
+          </span>
+          <span className="font-bold text-amber-300">
+            {point.fuelMtPerDay.toFixed(1)} MT/d{' '}
+            <span className={`text-[10px] font-normal ${fuelDelta <= 0 ? 'text-[#54D68C]' : 'text-rose-400'}`}>
+              ({fuelDelta > 0 ? `+${fuelDelta}` : fuelDelta})
+            </span>
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#A8B3BA] flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#54D68C]" />
+            ETA Accuracy:
+          </span>
+          <span className="font-bold text-[#54D68C]">
+            {point.etaAccuracyPercent.toFixed(1)}%{' '}
+            <span className="text-[10px] text-[#A8B3BA] font-normal">
+              ({varianceSign}{point.etaVarianceMins}m)
+            </span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 interface VesselTrackerProps {
   vessels: Vessel[];
@@ -179,6 +287,148 @@ export const VesselTracker: React.FC<VesselTrackerProps> = ({
   const vesselDistance = isAtlanticStar ? '42 nautical miles' : `${selectedVessel?.distanceNm || 42} nautical miles`;
   const vesselPosition = selectedVessel?.currentPositionDesc || '51°58\'42"N, 03°54\'18"E (North Sea Approach Corridor)';
   const vesselDestination = isAtlanticStar ? 'Rotterdam (Euromax Terminal, Berth 03)' : (selectedVessel?.destination || 'Rotterdam');
+
+  // ─────────────────────────────────────────────────────────────
+  // 30-DAY TELEMETRY & REAL-TIME METRICS STATE (RECHARTS)
+  // ─────────────────────────────────────────────────────────────
+  const [telemetryWindow, setTelemetryWindow] = useState<'30D' | '14D' | '7D'>('30D');
+  const [telemetryView, setTelemetryView] = useState<'all' | 'speed_fuel' | 'eta'>('all');
+  const [isLiveTelemetry, setIsLiveTelemetry] = useState<boolean>(true);
+  const [liveTick, setLiveTick] = useState<{
+    speedOffset: number;
+    fuelOffset: number;
+    etaOffset: number;
+    updatedAt: string;
+  }>({
+    speedOffset: 0,
+    fuelOffset: 0,
+    etaOffset: 0,
+    updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  });
+
+  useEffect(() => {
+    if (!isLiveTelemetry) return;
+    const interval = setInterval(() => {
+      setLiveTick({
+        speedOffset: Number(((Math.random() - 0.48) * 0.6).toFixed(2)),
+        fuelOffset: Number(((Math.random() - 0.5) * 1.4).toFixed(2)),
+        etaOffset: Number(((Math.random() - 0.45) * 0.5).toFixed(2)),
+        updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      });
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [isLiveTelemetry]);
+
+  const telemetry30DaySeries = useMemo<VesselTelemetryDay[]>(() => {
+    const seedStr = selectedVessel?.id || 'atlantic-star';
+    let seed = 0;
+    for (let i = 0; i < seedStr.length; i++) {
+      seed = (seed * 31 + seedStr.charCodeAt(i)) % 9973;
+    }
+
+    const rawSpeed = selectedVessel?.speedKnots ?? 18.4;
+    const cruiseTargetSpeed = rawSpeed > 4 ? rawSpeed : 16.2;
+    const capacityFactor = Math.max(0.55, Math.min(1.6, (selectedVessel?.capacityTeu || 8500) / 9000));
+    const baseEcoFuel = Number((44 * capacityFactor + cruiseTargetSpeed * 1.15).toFixed(1));
+
+    const seaStates = ['Calm (1.1m)', 'Moderate (1.4m)', 'Slight (1.2m)', 'Choppy (2.1m)', 'Swell (1.8m)'];
+    const baseDate = new Date();
+    const series: VesselTelemetryDay[] = [];
+
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(baseDate);
+      d.setDate(baseDate.getDate() - i);
+
+      const idx = 29 - i;
+      const wave1 = Math.sin((idx + seed % 17) * 0.45);
+      const wave2 = Math.cos((idx + seed % 11) * 0.85);
+      const stormDip = idx === 11 || idx === 21 ? -1.4 : 0;
+
+      // For docked/anchored vessels, show historical transit speeds before decelerating in the final 2 days
+      const isFinalDay = i === 0;
+      const isNearPort = i <= 1 && rawSpeed < 4;
+
+      let daySpeed = cruiseTargetSpeed + wave1 * 0.95 + wave2 * 0.45 + stormDip;
+      if (isNearPort) {
+        daySpeed = Math.max(0.4, rawSpeed + (i === 1 ? 3.2 : 0));
+      } else if (isFinalDay) {
+        daySpeed = rawSpeed + (isLiveTelemetry ? liveTick.speedOffset : 0);
+      }
+      daySpeed = Number(Math.max(0.2, Math.min(24.5, daySpeed)).toFixed(1));
+
+      const speedRatio = Math.max(0.35, daySpeed / Math.max(10, cruiseTargetSpeed));
+      const weatherPenalty = stormDip < 0 ? 5.2 : wave2 > 0.4 ? 2.1 : -1.2;
+      let dayFuel = baseEcoFuel * Math.pow(speedRatio, 1.85) + weatherPenalty;
+      if (rawSpeed < 2 && isFinalDay) {
+        dayFuel = Number((baseEcoFuel * 0.18).toFixed(1)); // Auxiliary harbor generator burn
+      } else if (isFinalDay && isLiveTelemetry) {
+        dayFuel += liveTick.fuelOffset;
+      }
+      dayFuel = Number(Math.max(6.5, dayFuel).toFixed(1));
+
+      const rawAccuracy =
+        95.2 +
+        wave2 * 2.1 -
+        (stormDip < 0 ? 4.4 : 0) +
+        (isFinalDay && isLiveTelemetry ? liveTick.etaOffset : 0);
+      const etaAccuracyPercent = Number(Math.max(82.0, Math.min(99.8, rawAccuracy)).toFixed(1));
+      const etaVarianceMins = Math.round((96.0 - etaAccuracyPercent) * 5.2);
+
+      const dateLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const fullDate = isFinalDay
+        ? `${dateLabel} (Today • Live)`
+        : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+      series.push({
+        dayIndex: idx + 1,
+        dateLabel: isFinalDay ? 'Live' : dateLabel,
+        fullDate,
+        speedKnots: daySpeed,
+        targetSpeedKnots: Number(cruiseTargetSpeed.toFixed(1)),
+        fuelMtPerDay: dayFuel,
+        ecoBaselineMt: baseEcoFuel,
+        etaAccuracyPercent,
+        etaVarianceMins,
+        seaState: seaStates[(idx + seed) % seaStates.length],
+        isLivePoint: isFinalDay
+      });
+    }
+
+    return series;
+  }, [selectedVessel, isLiveTelemetry, liveTick]);
+
+  const visibleTelemetrySeries = useMemo(() => {
+    if (telemetryWindow === '7D') return telemetry30DaySeries.slice(-7);
+    if (telemetryWindow === '14D') return telemetry30DaySeries.slice(-14);
+    return telemetry30DaySeries;
+  }, [telemetry30DaySeries, telemetryWindow]);
+
+  const telemetrySummary = useMemo(() => {
+    const count = visibleTelemetrySeries.length || 1;
+    const avgSpeed = visibleTelemetrySeries.reduce((acc, d) => acc + d.speedKnots, 0) / count;
+    const totalFuel = visibleTelemetrySeries.reduce((acc, d) => acc + d.fuelMtPerDay, 0);
+    const totalBaselineFuel = visibleTelemetrySeries.reduce((acc, d) => acc + d.ecoBaselineMt, 0);
+    const avgFuel = totalFuel / count;
+    const fuelVariance = totalBaselineFuel - totalFuel;
+    const avgEtaAccuracy = visibleTelemetrySeries.reduce((acc, d) => acc + d.etaAccuracyPercent, 0) / count;
+    const avgVarianceMins = Math.round(
+      visibleTelemetrySeries.reduce((acc, d) => acc + Math.abs(d.etaVarianceMins), 0) / count
+    );
+    const latest = visibleTelemetrySeries[visibleTelemetrySeries.length - 1];
+
+    return {
+      avgSpeed: avgSpeed.toFixed(1),
+      liveSpeed: latest ? latest.speedKnots.toFixed(1) : '0.0',
+      targetSpeed: latest ? latest.targetSpeedKnots.toFixed(1) : '16.5',
+      avgFuel: avgFuel.toFixed(1),
+      liveFuel: latest ? latest.fuelMtPerDay.toFixed(1) : '0.0',
+      totalFuel: Math.round(totalFuel).toLocaleString(),
+      fuelSavedMt: fuelVariance.toFixed(1),
+      avgEtaAccuracy: avgEtaAccuracy.toFixed(1),
+      liveEtaAccuracy: latest ? latest.etaAccuracyPercent.toFixed(1) : '95.0',
+      avgVarianceMins
+    };
+  }, [visibleTelemetrySeries]);
 
   return (
     <div className="space-y-6 text-[#F4F6F3] font-sans antialiased">
@@ -1337,6 +1587,345 @@ export const VesselTracker: React.FC<VesselTrackerProps> = ({
         </div>
 
       </div>
+
+      {/* ─────────────────────────────────────────────────────────────
+          30-DAY REAL-TIME TELEMETRY & PERFORMANCE ANALYTICS (RECHARTS)
+          Visualizes Speed (knots), Fuel Burn (MT/day), & ETA Accuracy
+      ───────────────────────────────────────────────────────────── */}
+      <section
+        aria-label="30-Day Vessel Telemetry and Performance Analytics"
+        className="rounded-2xl bg-[#07141F] border border-[#1677A8]/40 shadow-2xl overflow-hidden"
+      >
+        {/* Analytics Header & Interactive Controls */}
+        <div className="p-5 sm:p-6 border-b border-[#1677A8]/30 bg-gradient-to-r from-[#050E16] via-[#07141F] to-[#0D202D] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#1677A8]/20 border border-[#38BDF8]/40 flex items-center justify-center text-[#38BDF8]">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <h2 className="text-base sm:text-lg font-black font-heading text-white uppercase tracking-tight">
+                30-Day Telemetry &amp; Performance Analytics
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#1677A8]/25 text-[#38BDF8] border border-[#38BDF8]/30">
+                {vesselName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsLiveTelemetry(prev => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
+                  isLiveTelemetry
+                    ? 'bg-[#54D68C]/15 text-[#54D68C] border-[#54D68C]/40 hover:bg-[#54D68C]/25'
+                    : 'bg-slate-800/80 text-slate-400 border-slate-600/40 hover:text-white'
+                }`}
+                title="Toggle real-time AIS telemetry feed updates"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${isLiveTelemetry ? 'bg-[#54D68C] animate-pulse' : 'bg-slate-500'}`} />
+                {isLiveTelemetry ? `LIVE FEED • ${liveTick.updatedAt}` : 'LIVE PAUSED'}
+              </button>
+            </div>
+            <p className="text-xs text-[#A8B3BA] font-mono">
+              Real-time AIS speed over ground, bunker fuel consumption vs. eco-baseline, and 30-day schedule ETA adherence for {vesselImo}.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Metric Focus Switcher */}
+            <div className="inline-flex rounded-xl bg-[#050E16] p-1 border border-[#1677A8]/30 text-[11px] font-mono">
+              {[
+                { id: 'all', label: 'All Metrics' },
+                { id: 'speed_fuel', label: 'Speed & Fuel' },
+                { id: 'eta', label: 'ETA Accuracy' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTelemetryView(tab.id as 'all' | 'speed_fuel' | 'eta')}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
+                    telemetryView === tab.id
+                      ? 'bg-[#1677A8] text-white shadow-sm'
+                      : 'text-[#A8B3BA] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Timeframe Window Switcher */}
+            <div className="inline-flex rounded-xl bg-[#050E16] p-1 border border-[#1677A8]/30 text-[11px] font-mono">
+              {(['30D', '14D', '7D'] as const).map((range) => (
+                <button
+                  key={range}
+                  type="button"
+                  onClick={() => setTelemetryWindow(range)}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+                    telemetryWindow === range
+                      ? 'bg-[#54D68C] text-[#050E16]'
+                      : 'text-[#A8B3BA] hover:text-white'
+                  }`}
+                >
+                  <Calendar className="w-3 h-3" />
+                  {range}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 4 Summary Telemetry KPI Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 p-5 pb-2">
+          <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-3.5 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-mono text-[#A8B3BA] uppercase">
+              <span className="flex items-center gap-1.5">
+                <Gauge className="w-3.5 h-3.5 text-[#38BDF8]" />
+                Real-Time Speed (SOG)
+              </span>
+              <span className="text-[#38BDF8] font-bold">LIVE</span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black font-heading text-white">{telemetrySummary.liveSpeed}</span>
+              <span className="text-xs font-mono text-[#38BDF8]">knots</span>
+            </div>
+            <div className="text-[11px] font-mono text-[#A8B3BA]">
+              {telemetryWindow} Avg: <strong className="text-white">{telemetrySummary.avgSpeed} kts</strong> • Eco Target {telemetrySummary.targetSpeed} kts
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-3.5 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-mono text-[#A8B3BA] uppercase">
+              <span className="flex items-center gap-1.5">
+                <Flame className="w-3.5 h-3.5 text-amber-400" />
+                Fuel Consumption
+              </span>
+              <span className="text-amber-300 font-bold">VLSFO</span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black font-heading text-white">{telemetrySummary.liveFuel}</span>
+              <span className="text-xs font-mono text-amber-300">MT / day</span>
+            </div>
+            <div className="text-[11px] font-mono text-[#A8B3BA]">
+              {telemetryWindow} Total: <strong className="text-white">{telemetrySummary.totalFuel} MT</strong> • Avg {telemetrySummary.avgFuel} MT/d
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-3.5 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-mono text-[#A8B3BA] uppercase">
+              <span className="flex items-center gap-1.5">
+                <Target className="w-3.5 h-3.5 text-[#54D68C]" />
+                ETA Accuracy
+              </span>
+              <span className="text-[#54D68C] font-bold">SLA 95%</span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-black font-heading text-[#54D68C]">{telemetrySummary.liveEtaAccuracy}%</span>
+              <span className="text-xs font-mono text-[#A8B3BA]">confidence</span>
+            </div>
+            <div className="text-[11px] font-mono text-[#A8B3BA]">
+              {telemetryWindow} Mean: <strong className="text-white">{telemetrySummary.avgEtaAccuracy}%</strong> • ±{telemetrySummary.avgVarianceMins} min variance
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-3.5 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-mono text-[#A8B3BA] uppercase">
+              <span className="flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-[#38BDF8]" />
+                Eco-Routing Delta
+              </span>
+              <span className="text-[#54D68C] font-bold">OPTIMIZED</span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className={`text-2xl font-black font-heading ${Number(telemetrySummary.fuelSavedMt) >= 0 ? 'text-[#54D68C]' : 'text-amber-300'}`}>
+                {Number(telemetrySummary.fuelSavedMt) >= 0 ? `+${telemetrySummary.fuelSavedMt}` : telemetrySummary.fuelSavedMt}
+              </span>
+              <span className="text-xs font-mono text-[#A8B3BA]">MT vs baseline</span>
+            </div>
+            <div className="text-[11px] font-mono text-[#A8B3BA]">
+              Route: <strong className="text-white">{vesselRoute}</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* Recharts Charts Grid */}
+        <div
+          className={`p-5 grid gap-5 ${
+            telemetryView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
+          }`}
+        >
+          {/* CHART 1: Speed Over Ground (knots) & Fuel Consumption (MT/day) */}
+          {(telemetryView === 'all' || telemetryView === 'speed_fuel') && (
+            <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-[#38BDF8]" />
+                    Vessel Speed (kts) vs. Fuel Consumption (MT/day)
+                  </h3>
+                  <p className="text-[11px] font-mono text-[#A8B3BA]">
+                    Dual-axis correlation across the last {telemetryWindow === '30D' ? '30 days' : telemetryWindow === '14D' ? '14 days' : '7 days'} with eco-burn baseline
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-[10px] font-mono">
+                  <span className="inline-flex items-center gap-1 text-[#38BDF8]">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8]" /> Speed (kts)
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-amber-300">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#F59E0B]" /> Fuel (MT/d)
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={visibleTelemetrySeries} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="vesselSpeedGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#38BDF8" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#38BDF8" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1677A8" strokeOpacity={0.2} vertical={false} />
+                    <XAxis
+                      dataKey="dateLabel"
+                      stroke="#A8B3BA"
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={{ stroke: '#1677A8', strokeOpacity: 0.35 }}
+                      minTickGap={16}
+                    />
+                    <YAxis
+                      yAxisId="speed"
+                      stroke="#38BDF8"
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={false}
+                      domain={[0, 26]}
+                      unit=" kt"
+                    />
+                    <YAxis
+                      yAxisId="fuel"
+                      orientation="right"
+                      stroke="#F59E0B"
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={false}
+                      domain={[0, 'dataMax + 15']}
+                      unit=" MT"
+                    />
+                    <Tooltip content={<TelemetryCustomTooltip />} />
+                    <Legend
+                      wrapperStyle={{ fontSize: '11px', fontFamily: 'monospace', paddingTop: '8px' }}
+                    />
+                    <Bar
+                      yAxisId="fuel"
+                      dataKey="fuelMtPerDay"
+                      name="Fuel Burn (MT/d)"
+                      fill="#F59E0B"
+                      fillOpacity={0.55}
+                      radius={[4, 4, 0, 0]}
+                      barSize={telemetryWindow === '30D' ? 9 : 16}
+                    />
+                    <Line
+                      yAxisId="fuel"
+                      type="monotone"
+                      dataKey="ecoBaselineMt"
+                      name="Eco Baseline (MT/d)"
+                      stroke="#F59E0B"
+                      strokeDasharray="4 4"
+                      strokeWidth={1.5}
+                      dot={false}
+                    />
+                    <Area
+                      yAxisId="speed"
+                      type="monotone"
+                      dataKey="speedKnots"
+                      name="Speed Over Ground (kts)"
+                      stroke="#38BDF8"
+                      strokeWidth={2.5}
+                      fill="url(#vesselSpeedGradient)"
+                      activeDot={{ r: 5, fill: '#38BDF8', stroke: '#050E16', strokeWidth: 2 }}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* CHART 2: 30-Day ETA Accuracy & Schedule Adherence */}
+          {(telemetryView === 'all' || telemetryView === 'eta') && (
+            <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#54D68C]" />
+                    ETA Accuracy &amp; Berth Window Adherence (%)
+                  </h3>
+                  <p className="text-[11px] font-mono text-[#A8B3BA]">
+                    Predictive arrival confidence vs. 95% terminal SLA threshold over {telemetryWindow === '30D' ? '30 days' : telemetryWindow === '14D' ? '14 days' : '7 days'}
+                  </p>
+                </div>
+                <span className="px-2 py-0.5 rounded bg-[#54D68C]/15 border border-[#54D68C]/30 text-[10px] font-mono font-bold text-[#54D68C]">
+                  SLA TARGET ≥ 95.0%
+                </span>
+              </div>
+
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={visibleTelemetrySeries} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="etaAccuracyGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#54D68C" stopOpacity={0.42} />
+                        <stop offset="95%" stopColor="#54D68C" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1677A8" strokeOpacity={0.2} vertical={false} />
+                    <XAxis
+                      dataKey="dateLabel"
+                      stroke="#A8B3BA"
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={{ stroke: '#1677A8', strokeOpacity: 0.35 }}
+                      minTickGap={16}
+                    />
+                    <YAxis
+                      stroke="#54D68C"
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={false}
+                      domain={[80, 100]}
+                      unit="%"
+                    />
+                    <Tooltip content={<TelemetryCustomTooltip />} />
+                    <Legend
+                      wrapperStyle={{ fontSize: '11px', fontFamily: 'monospace', paddingTop: '8px' }}
+                    />
+                    <ReferenceLine
+                      y={95}
+                      stroke="#38BDF8"
+                      strokeDasharray="5 4"
+                      label={{
+                        value: '95% SLA',
+                        position: 'insideTopRight',
+                        fill: '#38BDF8',
+                        fontSize: 10,
+                        fontFamily: 'monospace'
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="etaAccuracyPercent"
+                      name="ETA Accuracy (%)"
+                      stroke="#54D68C"
+                      strokeWidth={2.5}
+                      fill="url(#etaAccuracyGradient)"
+                      activeDot={{ r: 5, fill: '#54D68C', stroke: '#050E16', strokeWidth: 2 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
     </div>
   );

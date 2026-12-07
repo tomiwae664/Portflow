@@ -50,6 +50,9 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
   const [activeWireframeTab, setActiveWireframeTab] = useState<'home' | 'vessel' | 'yard'>('home');
   const [activeDeviceMockup, setActiveDeviceMockup] = useState<'desktop' | 'laptop' | 'tablet' | 'mobile'>('desktop');
   const [activeDashboardTab, setActiveDashboardTab] = useState<'overview' | 'vessels' | 'cargo' | 'analytics' | 'alerts'>('overview');
+  const [protoFilter, setProtoFilter] = useState<'all' | 'approaching' | 'docked'>('all');
+  const [protoAlertAck, setProtoAlertAck] = useState<boolean>(false);
+  const [protoBerthLocked, setProtoBerthLocked] = useState<boolean>(false);
 
   const colorTokens = [
     { name: 'Deep Navy', hex: '#07141F', role: 'Primary Background Canvas & Root Base', darkText: false },
@@ -188,14 +191,14 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
           A comprehensive UX/UI case study and design system exploring modern B2B maritime software, real-time telemetry dashboards, and mission-critical logistics UX.
         </p>
 
-        {/* Presentation Jump Bar */}
+        {/* Presentation Jump Bar + Export PDF */}
         <div className="flex flex-wrap items-center justify-center gap-2 pt-4 text-xs font-mono">
           {[
             { id: 'all', label: 'All 15 Sections' },
             { id: 'overview', label: '01-03 Overview & Challenge' },
             { id: 'strategy', label: '04-06 UX & Wireframes' },
             { id: 'screens', label: '07-12 Interface Showcase' },
-            { id: 'responsive', label: '13-15 Responsive & Devices' },
+            { id: 'responsive', label: '13-15 Responsive & Showcase' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -209,6 +212,14 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
               {tab.label}
             </button>
           ))}
+          <button
+            onClick={() => window.print()}
+            className="px-3.5 py-1.5 rounded-xl border bg-[#050E16] text-[#38BDF8] border-[#1677A8]/50 hover:bg-[#1677A8]/20 hover:text-white transition-all cursor-pointer font-bold flex items-center gap-1.5"
+            title="Print or Save Case Study as PDF"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Save / Print PDF</span>
+          </button>
         </div>
       </div>
 
@@ -628,11 +639,87 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
             <span className="text-xs font-mono text-[#38BDF8]">Live Screen Explorer</span>
           </div>
 
+          {/* Section 07: Homepage Design Showcase */}
+          <div id="section-07-home" className="rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 p-6 space-y-5 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1677A8]/30 pb-3">
+              <div>
+                <span className="text-[10px] font-mono text-[#54D68C] uppercase font-bold">SECTION 07: HOMEPAGE</span>
+                <h3 className="text-xl font-bold font-heading text-white">Full B2B Website Design &amp; Conversion Funnel</h3>
+              </div>
+              {onNavigateToView && (
+                <button
+                  onClick={() => onNavigateToView('overview')}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#050E16] border border-[#1677A8]/50 text-[#38BDF8] hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer self-start"
+                >
+                  <span>Open Live Homepage</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-5">
+              <div className="lg:col-span-7 space-y-3">
+                <span className="inline-block px-2 py-0.5 rounded bg-[#54D68C]/15 text-[#54D68C] text-[10px] font-mono font-bold">
+                  ABOVE-THE-FOLD HERO + LIVE TELEMETRY PREVIEW
+                </span>
+                <h4 className="text-lg font-bold font-heading text-white">
+                  Digital Operating System for Modern Ports &amp; Maritime Logistics
+                </h4>
+                <p className="text-xs text-[#A8B3BA] leading-relaxed">
+                  Structured around enterprise buyer clarity: immediate value proposition, live operational KPIs, interactive radar &amp; container search widgets embedded right in the marketing flow, and dual conversion paths (Request Demo + Live Console).
+                </p>
+                <div className="grid grid-cols-3 gap-2 pt-1 text-[11px] font-mono">
+                  <div className="p-2.5 rounded-lg bg-[#0D202D] border border-[#1677A8]/30">
+                    <div className="text-[#54D68C] font-bold">25+ Ports</div>
+                    <div className="text-[#A8B3BA] text-[10px]">Trusted Network</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#0D202D] border border-[#1677A8]/30">
+                    <div className="text-[#38BDF8] font-bold">99.98% SLA</div>
+                    <div className="text-[#A8B3BA] text-[10px]">AIS + EDI Sync</div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#0D202D] border border-[#1677A8]/30">
+                    <div className="text-white font-bold">3.8x ROI</div>
+                    <div className="text-[#A8B3BA] text-[10px]">90-Day Payback</div>
+                  </div>
+                </div>
+              </div>
+              <div className="lg:col-span-5 rounded-xl bg-[#07141F] border border-[#1677A8]/40 p-4 space-y-2.5 text-xs font-mono">
+                <div className="flex items-center justify-between text-[#A8B3BA] border-b border-[#1677A8]/20 pb-2">
+                  <span>HOMEPAGE SECTION FLOW</span>
+                  <span className="text-[#54D68C]">8 Modules</span>
+                </div>
+                {[
+                  '01. Command Header & Port Switcher',
+                  '02. Hero + Interactive Radar Preview',
+                  '03. Enterprise Value Metrics Strip',
+                  '04. Four Core Solution Pillars',
+                  '05. Live Container Timeline Search',
+                  '06. Conversion Demo Funnel & Footer',
+                ].map((row) => (
+                  <div key={row} className="px-2.5 py-1.5 rounded bg-[#050E16] border border-[#1677A8]/20 text-slate-200 text-[11px]">
+                    {row}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Section 08: Solution Areas Grid */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono text-[#54D68C] font-bold">SECTION 08:</span>
-              <h3 className="text-lg font-bold font-heading text-white">Four Core Enterprise Solution Pillars</h3>
+          <div id="section-08" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono text-[#54D68C] font-bold">SECTION 08:</span>
+                <h3 className="text-lg font-bold font-heading text-white">Four Core Enterprise Solution Pillars</h3>
+              </div>
+              {onNavigateToView && (
+                <button
+                  onClick={() => onNavigateToView('solutions')}
+                  className="text-xs font-mono text-[#38BDF8] hover:underline font-bold cursor-pointer flex items-center gap-1"
+                >
+                  <span>Explore Solutions</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -654,6 +741,49 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
                   </div>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Section 09: Platform Interface Showcase */}
+          <div id="section-09" className="rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 p-6 space-y-5 shadow-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1677A8]/30 pb-3">
+              <div>
+                <span className="text-[10px] font-mono text-[#38BDF8] uppercase font-bold">SECTION 09: PLATFORM</span>
+                <h3 className="text-xl font-bold font-heading text-white">Unified Maritime Operating System Interface</h3>
+              </div>
+              {onNavigateToView && (
+                <button
+                  onClick={() => onNavigateToView('platform')}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#050E16] border border-[#1677A8]/50 text-[#38BDF8] hover:text-white text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer self-start"
+                >
+                  <span>Open Live Platform</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
+              <div className="p-4 rounded-xl bg-[#050E16] border border-[#1677A8]/30 space-y-2">
+                <div className="text-[#38BDF8] font-bold">01. INGESTION LAYER</div>
+                <div className="text-white font-bold font-heading text-sm">AIS, OCR Gates &amp; TOS Bridges</div>
+                <p className="text-[11px] text-[#A8B3BA] font-sans">
+                  Direct bidirectional adapters for Navis N4, EDIFACT 310/315 messages, VTS coastal radar, and reefer IoT telemetry.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-[#050E16] border border-[#54D68C]/40 space-y-2">
+                <div className="text-[#54D68C] font-bold">02. INTELLIGENCE KERNEL</div>
+                <div className="text-white font-bold font-heading text-sm">Predictive Turnaround &amp; Berth Engine</div>
+                <p className="text-[11px] text-[#A8B3BA] font-sans">
+                  Matches vessel LOA and dynamic tidal bathymetry against STS crane availability to minimize anchorage burn.
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-[#050E16] border border-[#1677A8]/30 space-y-2">
+                <div className="text-amber-300 font-bold">03. EXECUTION LAYER</div>
+                <div className="text-white font-bold font-heading text-sm">Harbor Master &amp; Dispatch Cockpits</div>
+                <p className="text-[11px] text-[#A8B3BA] font-sans">
+                  Role-calibrated control rooms with keyboard shortcuts, live exception queues, and auditable dispatch logs.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -771,11 +901,116 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
             <div className="flex justify-end gap-3 pt-2">
               {onNavigateToView && (
                 <button
-                  onClick={() => onNavigateToView('dashboard')}
-                  className="px-4 py-2 rounded-xl bg-[#54D68C] text-[#07141F] font-bold text-xs flex items-center gap-1.5 hover:bg-[#48be7c] transition-colors"
+                  onClick={() => onNavigateToView('operations')}
+                  className="px-4 py-2 rounded-xl bg-[#54D68C] text-[#07141F] font-bold text-xs flex items-center gap-1.5 hover:bg-[#48be7c] transition-colors cursor-pointer"
                 >
                   <span>Open Full Dashboard Application</span>
                   <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Section 11 & 12: Vessel Tracking & Cargo Tracking Showcases */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Section 11: Vessel Tracking */}
+            <div id="section-11" className="rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 p-6 space-y-4 shadow-xl flex flex-col justify-between">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-[#1677A8]/30 pb-3">
+                  <div>
+                    <span className="text-[10px] font-mono text-[#54D68C] uppercase font-bold">SECTION 11: VESSEL TRACKING</span>
+                    <h3 className="text-lg font-bold font-heading text-white">Live AIS Radar &amp; Approach Control</h3>
+                  </div>
+                  <Ship className="w-5 h-5 text-[#38BDF8]" />
+                </div>
+
+                <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-4 space-y-3 text-xs font-mono">
+                  <div className="flex items-center justify-between text-[#54D68C]">
+                    <span>SECTOR: MAAS FAIRWAY CHANNEL</span>
+                    <span>DRAUGHT LIMIT: 16.5M</span>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="p-2.5 rounded-lg bg-[#07141F] border border-[#54D68C]/30 flex items-center justify-between">
+                      <div>
+                        <div className="text-white font-bold">CMA CGM JACQUES SAADÉ</div>
+                        <div className="text-[10px] text-[#A8B3BA]">IMO 9839179 • 16.4 kts • Pilot Boarded</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-[#54D68C]/15 text-[#54D68C] text-[10px] font-bold">BERTH 03</span>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-[#07141F] border border-amber-500/30 flex items-center justify-between">
+                      <div>
+                        <div className="text-white font-bold">EVER GIVEN</div>
+                        <div className="text-[10px] text-[#A8B3BA]">IMO 9811000 • 11.8 kts • Tug Escort</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-bold">+45M DELAY</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {onNavigateToView && (
+                <button
+                  onClick={() => onNavigateToView('vessels')}
+                  className="w-full py-2.5 rounded-xl bg-[#050E16] hover:bg-[#1677A8]/25 border border-[#1677A8]/50 text-[#38BDF8] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span>Open Full Vessel Tracking Experience</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Section 12: Cargo Tracking */}
+            <div id="section-12" className="rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 p-6 space-y-4 shadow-xl flex flex-col justify-between">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-[#1677A8]/30 pb-3">
+                  <div>
+                    <span className="text-[10px] font-mono text-[#38BDF8] uppercase font-bold">SECTION 12: CARGO TRACKING</span>
+                    <h3 className="text-lg font-bold font-heading text-white">End-to-End Container &amp; Reefer Timeline</h3>
+                  </div>
+                  <Boxes className="w-5 h-5 text-[#54D68C]" />
+                </div>
+
+                <div className="rounded-xl bg-[#050E16] border border-[#1677A8]/30 p-4 space-y-3 text-xs font-mono">
+                  <div className="flex items-center justify-between">
+                    <span className="text-white font-bold">CONTAINER #PFL-48291</span>
+                    <span className="text-[#54D68C] text-[10px]">TEMP: -18.2°C • SEAL INTACT</span>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-[10px]">
+                    {[
+                      { label: 'Picked Up', done: true },
+                      { label: 'Port', done: true },
+                      { label: 'Loaded', done: true },
+                      { label: 'In Transit', active: true },
+                      { label: 'Arriving', done: false },
+                      { label: 'Delivered', done: false },
+                    ].map((st) => (
+                      <div
+                        key={st.label}
+                        className={`p-1.5 rounded border ${
+                          st.active
+                            ? 'bg-[#1677A8]/30 border-[#38BDF8] text-white font-bold'
+                            : st.done
+                            ? 'bg-[#54D68C]/15 border-[#54D68C]/40 text-[#54D68C]'
+                            : 'bg-[#07141F] border-[#1677A8]/20 text-[#A8B3BA]'
+                        }`}
+                      >
+                        {st.label}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[#07141F] border border-[#1677A8]/20 text-[11px] text-[#A8B3BA]">
+                    Live Milestone: Stowed on <strong className="text-white">MV Atlantic Star</strong> (Bay 14 • Row 02) • Pre-Cleared Customs.
+                  </div>
+                </div>
+              </div>
+
+              {onNavigateToView && (
+                <button
+                  onClick={() => onNavigateToView('cargo')}
+                  className="w-full py-2.5 rounded-xl bg-[#050E16] hover:bg-[#1677A8]/25 border border-[#1677A8]/50 text-[#54D68C] font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <span>Open Full Container Tracking Experience</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -892,7 +1127,96 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
       )}
 
       {/* ─────────────────────────────────────────────────────────────
-          SECTION 14 & 15: PROTOTYPE & FINAL SHOWCASE
+          SECTION 14: PROTOTYPE INTERACTION EXAMPLES
+      ───────────────────────────────────────────────────────────── */}
+      {(activeSection === 'all' || activeSection === 'responsive') && (
+        <section id="section-14" className="space-y-6">
+          <div className="flex items-center justify-between border-b border-[#1677A8]/30 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-[#1677A8]/30 text-[#38BDF8] text-xs font-mono font-bold">SECTION 14</span>
+              <h2 className="text-xl sm:text-2xl font-bold font-heading text-white">Interactive Prototype &amp; Micro-Interactions</h2>
+            </div>
+            <span className="text-xs font-mono text-[#54D68C]">Functional Sandbox</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Interaction 1: Filter Chips */}
+            <div className="p-5 rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 space-y-3">
+              <div className="text-[10px] font-mono text-[#38BDF8] font-bold uppercase">01. Instant Roster Filtering</div>
+              <h3 className="text-sm font-bold font-heading text-white">Single-Click Status Switcher</h3>
+              <div className="flex gap-1.5 text-[11px] font-mono">
+                {(['all', 'approaching', 'docked'] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setProtoFilter(f)}
+                    className={`px-2.5 py-1 rounded-md capitalize cursor-pointer transition-colors ${
+                      protoFilter === f
+                        ? 'bg-[#1677A8] text-white font-bold'
+                        : 'bg-[#050E16] text-[#A8B3BA] hover:text-white'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <div className="p-3 rounded-xl bg-[#050E16] border border-[#1677A8]/20 text-[11px] font-mono text-slate-300">
+                {protoFilter === 'all' && 'Showing all 24 active harbor vessels.'}
+                {protoFilter === 'approaching' && 'Filtering 8 inbound vessels in Sector 2.'}
+                {protoFilter === 'docked' && 'Filtering 12 moored vessels under STS cranes.'}
+              </div>
+            </div>
+
+            {/* Interaction 2: Alert Acknowledgment */}
+            <div className="p-5 rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 space-y-3">
+              <div className="text-[10px] font-mono text-amber-300 font-bold uppercase">02. Alert Triage Feedback</div>
+              <h3 className="text-sm font-bold font-heading text-white">One-Tap Exception Acknowledge</h3>
+              <div className="p-3 rounded-xl bg-[#050E16] border border-amber-500/30 space-y-2 text-[11px] font-mono">
+                <div className="flex justify-between">
+                  <span className="text-amber-300 font-bold">Wind Gust Advisory</span>
+                  <span className={protoAlertAck ? 'text-[#54D68C]' : 'text-amber-400'}>
+                    {protoAlertAck ? 'ACKNOWLEDGED' : 'ACTIVE'}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setProtoAlertAck(!protoAlertAck)}
+                  className={`w-full py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                    protoAlertAck
+                      ? 'bg-[#54D68C]/20 text-[#54D68C] border border-[#54D68C]/40'
+                      : 'bg-[#1677A8] text-white hover:bg-[#1677A8]/80'
+                  }`}
+                >
+                  {protoAlertAck ? 'Acknowledged ✓ (Reset)' : 'Acknowledge Alert'}
+                </button>
+              </div>
+            </div>
+
+            {/* Interaction 3: Berth Priority Lock */}
+            <div className="p-5 rounded-2xl bg-[#0D202D] border border-[#1677A8]/40 space-y-3">
+              <div className="text-[10px] font-mono text-[#54D68C] font-bold uppercase">03. Dispatch Confirmation</div>
+              <h3 className="text-sm font-bold font-heading text-white">Berth Priority Assignment</h3>
+              <div className="p-3 rounded-xl bg-[#050E16] border border-[#1677A8]/30 space-y-2 text-[11px] font-mono">
+                <div className="flex justify-between text-slate-300">
+                  <span>Berth M2-01</span>
+                  <span className="text-[#54D68C]">16.4m Depth</span>
+                </div>
+                <button
+                  onClick={() => setProtoBerthLocked(!protoBerthLocked)}
+                  className={`w-full py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                    protoBerthLocked
+                      ? 'bg-[#54D68C] text-[#07141F]'
+                      : 'bg-[#0D202D] text-[#38BDF8] border border-[#1677A8]/50 hover:bg-[#1677A8]/20'
+                  }`}
+                >
+                  {protoBerthLocked ? 'Berth Locked for ULCV ✓' : 'Lock Berth Priority'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ─────────────────────────────────────────────────────────────
+          SECTION 15: FINAL SHOWCASE
       ───────────────────────────────────────────────────────────── */}
       {(activeSection === 'all' || activeSection === 'responsive') && (
         <section id="section-15" className="space-y-6">
@@ -930,16 +1254,22 @@ export const BehanceCaseStudy: React.FC<BehanceCaseStudyProps> = ({ onNavigateTo
                 {onNavigateToView && (
                   <>
                     <button
-                      onClick={() => onNavigateToView('home')}
-                      className="px-6 py-3 rounded-xl bg-[#0D202D] border border-[#1677A8]/50 text-white font-bold text-xs hover:border-[#38BDF8] transition-colors"
+                      onClick={() => onNavigateToView('overview')}
+                      className="px-6 py-3 rounded-xl bg-[#0D202D] border border-[#1677A8]/50 text-white font-bold text-xs hover:border-[#38BDF8] transition-colors cursor-pointer"
                     >
                       Return to Website Homepage
                     </button>
                     <button
-                      onClick={() => onNavigateToView('dashboard')}
-                      className="px-6 py-3 rounded-xl bg-[#54D68C] text-[#07141F] font-bold text-xs hover:bg-[#48be7c] transition-colors shadow-lg shadow-[#54D68C]/20"
+                      onClick={() => onNavigateToView('operations')}
+                      className="px-6 py-3 rounded-xl bg-[#54D68C] text-[#07141F] font-bold text-xs hover:bg-[#48be7c] transition-colors shadow-lg shadow-[#54D68C]/20 cursor-pointer"
                     >
                       Launch Live Enterprise Dashboard
+                    </button>
+                    <button
+                      onClick={() => onNavigateToView('demo')}
+                      className="px-6 py-3 rounded-xl bg-[#1677A8] text-white font-bold text-xs hover:bg-[#1677A8]/85 transition-colors cursor-pointer"
+                    >
+                      Request a Live Demo
                     </button>
                   </>
                 )}

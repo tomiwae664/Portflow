@@ -22,9 +22,11 @@ import {
   Clock,
   ExternalLink,
   ShieldCheck,
-  ChevronRight
+  ChevronRight,
+  Globe
 } from 'lucide-react';
 import { ViewTab, PortFacility, Vessel } from '../types';
+import { GLOBAL_PORTS, INITIAL_VESSELS, CARGO_CONTAINERS } from '../data/mockMaritimeData';
 
 interface CommandPaletteModalProps {
   isOpen: boolean;
@@ -32,12 +34,16 @@ interface CommandPaletteModalProps {
   setCurrentTab: (tab: ViewTab) => void;
   onOpenConsole?: () => void;
   selectedPort?: PortFacility;
+  vessels?: Vessel[];
+  onSelectVessel?: (vessel: Vessel) => void;
+  onSelectPort?: (port: PortFacility) => void;
+  onSelectContainer?: (containerId: string) => void;
 }
 
 interface SearchItem {
   id: string;
   title: string;
-  category: 'Navigation' | 'Vessels' | 'Operations' | 'Intelligence' | 'Tools';
+  category: 'Navigation' | 'Vessels' | 'Ports' | 'Containers' | 'Operations' | 'Intelligence' | 'Tools';
   description: string;
   icon: React.ComponentType<{ className?: string }>;
   tab?: ViewTab;
@@ -51,13 +57,60 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   setCurrentTab,
   onOpenConsole,
   selectedPort,
+  vessels,
+  onSelectVessel,
+  onSelectPort,
+  onSelectContainer,
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
 
+  const activeVessels = vessels && vessels.length > 0 ? vessels : INITIAL_VESSELS;
+
   const searchItems: SearchItem[] = [
+    // Live Vessels
+    ...activeVessels.map((v): SearchItem => ({
+      id: `ves-${v.id}`,
+      title: `${v.name} (${v.imo})`,
+      category: 'Vessels',
+      description: `${v.currentTeu.toLocaleString()} TEU • ${v.status} • ${v.destination} • ETA ${v.eta}`,
+      icon: Ship,
+      badge: v.status,
+      action: () => {
+        if (onSelectVessel) onSelectVessel(v);
+        else setCurrentTab('vessels');
+      },
+    })),
+
+    // Global Ports
+    ...GLOBAL_PORTS.map((p): SearchItem => ({
+      id: `port-${p.code}`,
+      title: `${p.name} (${p.code})`,
+      category: 'Ports',
+      description: `${p.region} • ${p.activeVesselsCount} Active Vessels • ${p.berthOccupancyPercent}% Berth Load`,
+      icon: Globe,
+      badge: selectedPort?.code === p.code ? 'Active' : p.code,
+      action: () => {
+        if (onSelectPort) onSelectPort(p);
+      },
+    })),
+
+    // Cargo Containers
+    ...CARGO_CONTAINERS.map((c): SearchItem => ({
+      id: `cont-${c.id}`,
+      title: `${c.id} — ${c.commodity}`,
+      category: 'Containers',
+      description: `${c.type} • ${c.origin} → ${c.destination} • ${c.vesselName} • ${c.status}`,
+      icon: Boxes,
+      badge: c.isReefer && c.temperatureC !== undefined ? `${c.temperatureC}°C` : c.customsStatus,
+      action: () => {
+        if (onSelectContainer) onSelectContainer(c.id);
+        else setCurrentTab('cargo');
+      },
+    })),
+
     // Navigation items
     { id: 'nav-overview', title: 'Terminal OS (Overview)', category: 'Navigation', description: 'Central operational terminal overview and master stats', icon: Compass, tab: 'overview' },
     { id: 'nav-operations', title: 'Operations Dashboard', category: 'Operations', description: 'Real-time multi-terminal cockpit with AIS radar and quayside telemetry', icon: Radio, tab: 'operations', badge: 'SaaS Cockpit' },
@@ -88,12 +141,6 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       },
       badge: 'CLI Console'
     },
-    
-    // Vessel Quick Searches
-    { id: 'ves-cma-cgm', title: 'CMA CGM JACQUES SAADÉ (IMO 9839179)', category: 'Vessels', description: '21,840 TEU • Approaching Berth 03 • 16.4 kts', icon: Ship, tab: 'vessels' },
-    { id: 'ves-msc-isabella', title: 'MSC ISABELLA (IMO 9839284)', category: 'Vessels', description: '22,910 TEU • Docked at Berth 02 • 6 STS Cranes Active', icon: Ship, tab: 'vessels' },
-    { id: 'ves-ever-given', title: 'EVER GIVEN (IMO 9811000)', category: 'Vessels', description: '19,450 TEU • Weather Delay +45m • Maasvlakte Quay', icon: Ship, tab: 'vessels' },
-    { id: 'ves-maersk-mckinney', title: 'MAERSK MC-KINNEY MØLLER (IMO 9619907)', category: 'Vessels', description: '17,800 TEU • Cold Chain Seafood • APM Terminal', icon: Ship, tab: 'vessels' },
   ];
 
   const filteredItems = searchItems.filter(item => {

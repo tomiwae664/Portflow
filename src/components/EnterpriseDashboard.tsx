@@ -72,6 +72,13 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [terminalSettings, setTerminalSettings] = useState({
+    aisRefreshSec: '2s',
+    edi310AutoSync: true,
+    autoYardRebalance: true,
+    highContrastRadar: false,
+  });
 
   // Date Shift & Filter
   const [dateRange, setDateRange] = useState<'live-24h' | 'today' | '7d' | '30d' | 'custom'>('live-24h');
@@ -97,6 +104,26 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
   
   // Selected Vessel for Modal Inspection
   const [inspectedVessel, setInspectedVessel] = useState<any | null>(null);
+  const [dispatchedVesselIds, setDispatchedVesselIds] = useState<string[]>([]);
+  const [toastMessage, setToastMessage] = useState<{
+    title: string;
+    detail: string;
+    tone: 'success' | 'info' | 'warning';
+  } | null>(null);
+
+  const showToast = (
+    title: string,
+    detail: string,
+    tone: 'success' | 'info' | 'warning' = 'success'
+  ) => {
+    setToastMessage({ title, detail, tone });
+  };
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
 
   // Alert Center Interactive State
   const [alertFilter, setAlertFilter] = useState<'all' | 'weather' | 'inspection' | 'vessel' | 'capacity'>('all');
@@ -162,6 +189,7 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
         setNotificationsOpen(false);
         setHelpModalOpen(false);
         setProfileDropdownOpen(false);
+        setSettingsModalOpen(false);
         setIsDatePickerOpen(false);
       }
     };
@@ -408,13 +436,20 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
     badgeColor?: string;
   }
 
+  const unresolvedAlertsCount = alertsList.filter((a) => !a.resolved && !a.acknowledged).length;
+
   const sidebarItems: SidebarNavItem[] = [
     { id: 'Overview', icon: Activity, badge: null },
     { id: 'Vessels', icon: Ship, badge: '24' },
     { id: 'Containers', icon: Boxes, badge: '186' },
     { id: 'Port Operations', icon: Grid3X3, badge: null },
     { id: 'Analytics', icon: BarChart3, badge: '30d' },
-    { id: 'Alerts', icon: Bell, badge: '4', badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
+    {
+      id: 'Alerts',
+      icon: Bell,
+      badge: unresolvedAlertsCount > 0 ? String(unresolvedAlertsCount) : null,
+      badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+    },
     { id: 'Reports', icon: FileText, badge: null },
     { id: 'Settings', icon: Settings, badge: null },
   ];
@@ -439,7 +474,7 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                 PORTFLOW <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#54D68C]/20 text-[#54D68C] border border-[#54D68C]/40">ENTERPRISE OS</span>
               </span>
               <span className="text-[9px] font-mono text-[#A8B3BA] leading-none">
-                TERMINAL: ROTTERDAM MAASVLAKTE // SECTOR 04
+                TERMINAL: {(selectedPort?.name || 'Rotterdam Maasvlakte').toUpperCase()} // {selectedPort?.code || 'NLRTM'}
               </span>
             </div>
           </div>
@@ -493,9 +528,11 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
               title="Operational Notifications"
             >
               <Bell className="w-4 h-4 text-[#38BDF8]" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-black text-[9px] font-mono font-bold flex items-center justify-center">
-                4
-              </span>
+              {unresolvedAlertsCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-black text-[9px] font-mono font-bold flex items-center justify-center">
+                  {unresolvedAlertsCount}
+                </span>
+              )}
             </button>
 
             {/* Notifications Menu */}
@@ -504,47 +541,54 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                 <div className="flex items-center justify-between border-b border-[#1677A8]/30 pb-2">
                   <span className="text-xs font-mono font-bold text-white uppercase flex items-center gap-1.5">
                     <Bell className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Operational Broadcasts (4)</span>
+                    <span>Operational Broadcasts ({unresolvedAlertsCount})</span>
                   </span>
-                  <button onClick={() => setNotificationsOpen(false)} className="text-[#A8B3BA] hover:text-white text-xs">
+                  <button onClick={() => setNotificationsOpen(false)} aria-label="Close broadcasts" className="text-[#A8B3BA] hover:text-white text-xs cursor-pointer">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="space-y-2 text-xs">
-                  <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30">
-                    <div className="font-mono text-amber-300 font-bold text-[11px] flex justify-between">
-                      <span>Weather Delay: Outer Sector 2</span>
-                      <span className="text-[9px] text-[#A8B3BA]">14:20 UTC</span>
+                <div className="space-y-2 text-xs max-h-64 overflow-y-auto pr-1">
+                  {alertsList.map((a) => (
+                    <div
+                      key={a.id}
+                      className={`p-2.5 rounded border ${
+                        a.resolved || a.acknowledged
+                          ? 'bg-[#050E16] border-[#1677A8]/20 opacity-70'
+                          : a.severity === 'warning'
+                          ? 'bg-amber-500/10 border-amber-500/30'
+                          : a.severity === 'info'
+                          ? 'bg-sky-500/10 border-sky-500/30'
+                          : 'bg-emerald-500/10 border-emerald-500/30'
+                      }`}
+                    >
+                      <div className="font-mono font-bold text-[11px] flex justify-between text-white">
+                        <span>{a.title}</span>
+                        <span className="text-[9px] text-[#A8B3BA]">{a.time}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-0.5">{a.desc}</p>
                     </div>
-                    <p className="text-[11px] text-amber-100/90 mt-0.5">Force 7 WNW gusts reducing inbound approach speed for Ever Given (+45m ETA).</p>
-                  </div>
-                  <div className="p-2.5 rounded bg-sky-500/10 border border-sky-500/30">
-                    <div className="font-mono text-[#38BDF8] font-bold text-[11px] flex justify-between">
-                      <span>Container Inspection Flagged</span>
-                      <span className="text-[9px] text-[#A8B3BA]">14:12 UTC</span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 mt-0.5">MSKU-847291-0 scheduled for secondary non-intrusive radiological scanning.</p>
-                  </div>
-                  <div className="p-2.5 rounded bg-emerald-500/10 border border-emerald-500/30">
-                    <div className="font-mono text-emerald-300 font-bold text-[11px] flex justify-between">
-                      <span>Vessel Arrival: CMA CGM Jacques Saadé</span>
-                      <span className="text-[9px] text-[#A8B3BA]">14:02 UTC</span>
-                    </div>
-                    <p className="text-[11px] text-emerald-100/90 mt-0.5">Tug assist ASD 2810 deployed. Quay 03 gantry armed.</p>
-                  </div>
-                  <div className="p-2.5 rounded bg-purple-500/10 border border-purple-500/30">
-                    <div className="font-mono text-purple-300 font-bold text-[11px] flex justify-between">
-                      <span>Capacity Warning: Yard Block C</span>
-                      <span className="text-[9px] text-[#A8B3BA]">13:48 UTC</span>
-                    </div>
-                    <p className="text-[11px] text-purple-200 mt-0.5">Block C at 88.4% capacity. Automated stack reroute engaged.</p>
-                  </div>
+                  ))}
                 </div>
 
                 <div className="pt-2 border-t border-[#1677A8]/30 flex justify-between text-[11px] font-mono">
-                  <button className="text-[#38BDF8] hover:underline">Mark All Read</button>
-                  <button onClick={() => { setNotificationsOpen(false); setActiveSidebarItem('Alerts'); }} className="text-[#54D68C] hover:underline font-bold">
+                  <button
+                    onClick={() => {
+                      setAlertsList(prev => prev.map(a => ({ ...a, acknowledged: true })));
+                      showToast('Broadcasts Cleared', 'All operational broadcasts marked as read.', 'info');
+                    }}
+                    className="text-[#38BDF8] hover:underline cursor-pointer"
+                  >
+                    Mark All Read
+                  </button>
+                  <button
+                    onClick={() => {
+                      setNotificationsOpen(false);
+                      if (setCurrentTab) setCurrentTab('alerts');
+                      else setActiveSidebarItem('Alerts');
+                    }}
+                    className="text-[#54D68C] hover:underline font-bold cursor-pointer"
+                  >
                     View Alert Center &rarr;
                   </button>
                 </div>
@@ -615,8 +659,8 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                   <div className="text-[10px] text-[#A8B3BA]">dispatcher@portflow.terminal.eu</div>
                 </div>
                 <button
-                  onClick={() => { setProfileDropdownOpen(false); setActiveSidebarItem('Settings'); }}
-                  className="w-full text-left p-2 rounded hover:bg-[#1677A8]/20 text-[#A8B3BA] hover:text-white flex items-center gap-2"
+                  onClick={() => { setProfileDropdownOpen(false); setSettingsModalOpen(true); }}
+                  className="w-full text-left p-2 rounded hover:bg-[#1677A8]/20 text-[#A8B3BA] hover:text-white flex items-center gap-2 cursor-pointer"
                 >
                   <Settings className="w-3.5 h-3.5" />
                   <span>Terminal Configuration</span>
@@ -666,10 +710,16 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                       setCurrentTab('vessels');
                     } else if (item.id === 'Containers' && setCurrentTab) {
                       setCurrentTab('cargo');
+                    } else if (item.id === 'Port Operations' && setCurrentTab) {
+                      setCurrentTab('berths');
                     } else if (item.id === 'Analytics' && setCurrentTab) {
                       setCurrentTab('analytics');
                     } else if (item.id === 'Alerts' && setCurrentTab) {
                       setCurrentTab('alerts');
+                    } else if (item.id === 'Reports' && setCurrentTab) {
+                      setCurrentTab('reports');
+                    } else if (item.id === 'Settings') {
+                      setSettingsModalOpen(true);
                     }
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-mono transition-all cursor-pointer ${
@@ -702,17 +752,17 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
           <div className="hidden sm:block p-3 rounded-xl bg-[#050E16] border border-[#1677A8]/30 text-xs font-mono space-y-1.5">
             <div className="flex items-center justify-between text-[#A8B3BA] text-[10px]">
               <span>TIDE WINDOW</span>
-              <span className="text-[#54D68C] font-bold">+2.4m HIGH</span>
+              <span className="text-[#54D68C] font-bold">{selectedPort?.weather.tideStatus || '+2.4m HIGH'}</span>
             </div>
             <div className="flex items-center justify-between text-[#A8B3BA] text-[10px]">
               <span>WIND SPEED</span>
-              <span className="text-amber-400 font-bold">14 kts WSW</span>
+              <span className="text-amber-400 font-bold">{selectedPort?.weather.windKnots ?? 14} kts</span>
             </div>
             <div className="w-full bg-[#0D202D] h-1.5 rounded-full overflow-hidden mt-1">
-              <div className="bg-[#54D68C] h-full w-[78%]" />
+              <div className="bg-[#54D68C] h-full" style={{ width: `${selectedPort?.berthOccupancyPercent || 78}%` }} />
             </div>
             <div className="text-[9px] text-[#A8B3BA] text-center pt-0.5">
-              Current Keel Margin: Safe (+3.2m)
+              Berth Occupancy: {selectedPort?.berthOccupancyPercent || 78}% • Swell {selectedPort?.weather.swellMeters ?? 0.8}m
             </div>
           </div>
 
@@ -734,7 +784,7 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                 Good morning, Operations Team
               </h1>
               <p className="text-xs sm:text-sm text-[#A8B3BA] font-mono">
-                Real-time terminal oversight, active fairway traffic, and container yard synchronization for Port of Rotterdam.
+                Real-time terminal oversight, active fairway traffic, and container yard synchronization for {selectedPort?.name || 'Port of Rotterdam'}.
               </p>
             </div>
 
@@ -1377,9 +1427,17 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                             )}
                             <button
                               onClick={() => {
-                                alert(`Action triggered: ${alert.actionText} for ${alert.title}`);
+                                setAlertsList(prev => prev.map(a => a.id === alert.id ? { ...a, acknowledged: true } : a));
+                                if (alert.category === 'vessel') {
+                                  setSelectedMapVesselId('VES-01');
+                                }
+                                showToast(
+                                  `${alert.actionText} Executed`,
+                                  `${alert.title} — ${alert.affected}`,
+                                  alert.severity === 'warning' ? 'warning' : 'info'
+                                );
                               }}
-                              className="text-[#38BDF8] font-bold hover:underline"
+                              className="text-[#38BDF8] font-bold hover:underline cursor-pointer"
                             >
                               {alert.actionText} &rarr;
                             </button>
@@ -1589,12 +1647,22 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
                           </button>
                           <button
                             onClick={() => {
-                              alert(`Dispatching Pilot & Tug coordination for ${v.name}`);
+                              setDispatchedVesselIds(prev => prev.includes(v.id) ? prev : [...prev, v.id]);
+                              setSelectedMapVesselId(v.id);
+                              showToast(
+                                'Pilot & Tug Dispatched',
+                                `${v.name} (${v.imo}) coordination assigned to ${v.quay}.`,
+                                'success'
+                              );
                             }}
-                            className="px-2.5 py-1 rounded bg-[#050E16] hover:bg-[#1677A8]/20 border border-[#1677A8]/20 text-[#A8B3BA] hover:text-[#38BDF8] text-[11px] transition-all cursor-pointer"
-                            title="Quick Actions"
+                            className={`px-2.5 py-1 rounded border text-[11px] transition-all cursor-pointer ${
+                              dispatchedVesselIds.includes(v.id)
+                                ? 'bg-[#54D68C]/15 border-[#54D68C]/40 text-[#54D68C] font-bold'
+                                : 'bg-[#050E16] hover:bg-[#1677A8]/20 border-[#1677A8]/20 text-[#A8B3BA] hover:text-[#38BDF8]'
+                            }`}
+                            title="Dispatch Pilot & Tug Assist"
                           >
-                            Dispatch
+                            {dispatchedVesselIds.includes(v.id) ? 'Dispatched ✓' : 'Dispatch'}
                           </button>
                         </div>
                       </td>
@@ -1788,16 +1856,154 @@ export const EnterpriseDashboard: React.FC<EnterpriseDashboardProps> = ({
               </button>
               <button
                 onClick={() => {
-                  alert(`Berth priority locked for ${inspectedVessel.name}`);
+                  setDispatchedVesselIds(prev =>
+                    prev.includes(inspectedVessel.id) ? prev : [...prev, inspectedVessel.id]
+                  );
+                  showToast(
+                    'Berth Priority Locked',
+                    `${inspectedVessel.name} confirmed for ${inspectedVessel.destination}.`,
+                    'success'
+                  );
                   setInspectedVessel(null);
                 }}
-                className="px-4 py-2 rounded-lg bg-[#54D68C] text-black font-bold hover:bg-[#54D68C]/90"
+                className="px-4 py-2 rounded-lg bg-[#54D68C] text-black font-bold hover:bg-[#54D68C]/90 cursor-pointer"
               >
                 Confirm Dispatch Schedule
               </button>
             </div>
 
           </div>
+        </div>
+      )}
+
+      {/* Terminal Configuration & Settings Modal */}
+      {settingsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050E16]/90 backdrop-blur-md flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="terminal-settings-title"
+        >
+          <div className="w-full max-w-lg bg-[#07141F] border border-[#1677A8]/60 rounded-2xl shadow-2xl p-6 text-xs font-mono space-y-5">
+            <div className="flex items-center justify-between border-b border-[#1677A8]/30 pb-3">
+              <div className="flex items-center gap-2">
+                <Settings className="w-4 h-4 text-[#54D68C]" />
+                <span id="terminal-settings-title" className="text-sm font-bold text-white uppercase">
+                  Terminal Configuration ({selectedPort?.code || 'NLRTM'})
+                </span>
+              </div>
+              <button
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  setActiveSidebarItem('Overview');
+                }}
+                aria-label="Close terminal configuration"
+                className="p-1 rounded bg-[#050E16] hover:bg-[#0D202D] text-[#A8B3BA] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#050E16] border border-[#1677A8]/30">
+                <div>
+                  <div className="text-white font-bold">AIS Transponder Polling Rate</div>
+                  <div className="text-[10px] text-[#A8B3BA]">Fairway &amp; anchorage radar update cadence</div>
+                </div>
+                <select
+                  value={terminalSettings.aisRefreshSec}
+                  onChange={(e) => setTerminalSettings({ ...terminalSettings, aisRefreshSec: e.target.value })}
+                  className="bg-[#0D202D] border border-[#1677A8]/40 text-white rounded-lg px-2.5 py-1.5 outline-none"
+                >
+                  <option value="1s">1s (Ultra-Low Latency)</option>
+                  <option value="2s">2s (Standard VTS)</option>
+                  <option value="5s">5s (Low Bandwidth)</option>
+                </select>
+              </div>
+
+              <label className="flex items-center justify-between p-3 rounded-xl bg-[#050E16] border border-[#1677A8]/30 cursor-pointer">
+                <div>
+                  <div className="text-white font-bold">EDIFACT 310 / Navis N4 Auto-Sync</div>
+                  <div className="text-[10px] text-[#A8B3BA]">Continuously synchronize manifest &amp; gate clearances</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={terminalSettings.edi310AutoSync}
+                  onChange={(e) => setTerminalSettings({ ...terminalSettings, edi310AutoSync: e.target.checked })}
+                  className="w-4 h-4 accent-[#54D68C]"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-3 rounded-xl bg-[#050E16] border border-[#1677A8]/30 cursor-pointer">
+                <div>
+                  <div className="text-white font-bold">Automated Yard Block Rebalancing</div>
+                  <div className="text-[10px] text-[#A8B3BA]">Divert overflow containers when block saturation &gt; 85%</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={terminalSettings.autoYardRebalance}
+                  onChange={(e) => setTerminalSettings({ ...terminalSettings, autoYardRebalance: e.target.checked })}
+                  className="w-4 h-4 accent-[#54D68C]"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#1677A8]/30">
+              <button
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  setActiveSidebarItem('Overview');
+                }}
+                className="px-4 py-2 rounded-lg bg-[#050E16] hover:bg-[#0D202D] border border-[#1677A8]/30 text-[#A8B3BA] hover:text-white font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  setActiveSidebarItem('Overview');
+                  showToast(
+                    'Terminal Configuration Saved',
+                    `${selectedPort?.name || 'Port of Rotterdam'} settings updated (${terminalSettings.aisRefreshSec} AIS sync).`,
+                    'success'
+                  );
+                }}
+                className="px-4 py-2 rounded-lg bg-[#54D68C] text-black font-bold hover:bg-[#48be7c] cursor-pointer"
+              >
+                Save Configuration
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-App Operational Action Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl bg-[#07141F] border border-[#54D68C]/50 shadow-2xl p-3.5 text-xs font-mono flex items-start gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200"
+        >
+          <div className="mt-0.5 shrink-0">
+            {toastMessage.tone === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 text-amber-400" />
+            ) : toastMessage.tone === 'info' ? (
+              <Info className="w-4 h-4 text-[#38BDF8]" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[#54D68C]" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0 space-y-0.5">
+            <div className="font-bold text-white">{toastMessage.title}</div>
+            <div className="text-[11px] text-[#A8B3BA]">{toastMessage.detail}</div>
+          </div>
+          <button
+            onClick={() => setToastMessage(null)}
+            aria-label="Dismiss notification"
+            className="text-[#A8B3BA] hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
